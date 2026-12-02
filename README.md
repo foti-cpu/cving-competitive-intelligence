@@ -15,6 +15,7 @@ Base di lavoro per il monitoraggio competitivo di CVing: analisi, metriche, desi
 │   ├── 04-sistema-monitoring.md           # architettura del sistema di CI automatizzato
 │   ├── 06-sentiment-voc.md                # voice of customer da recensioni e post
 │   ├── 07-roadmap-prodotto.md             # roadmap prioritizzata 0–3 / 3–9 / 9–18 mesi
+│   ├── 08-app-vercel.md                   # app di monitoring (fase 1): messa in linea su Vercel, cron, ingest
 │   └── fonti.md                           # fonti consultate
 ├── data/
 │   ├── feature-matrix.csv                 # matrice in formato lungo: punteggio, nota, fonte, confidenza
@@ -32,6 +33,14 @@ Base di lavoro per il monitoraggio competitivo di CVing: analisi, metriche, desi
     ├── classifica-segnale.md              # classificazione e scoring di un singolo segnale
     ├── riassunto-novita.md                # riassunto di pagine changelog/pricing cambiate
     └── sentiment-voc.md                   # estrazione VOC da recensioni
+
+App (Next.js su Vercel, vedi docs/08-app-vercel.md)
+├── app/                                   # dashboard e API (cron, ingest, esecuzione manuale)
+├── lib/                                   # collector, classificatore, alert, report, foglio Google
+├── scripts/                               # build della config, setup del DB, job da riga di comando, eval
+├── tests/                                 # test unitari e di integrazione
+├── proxy.ts                               # accesso con password alla dashboard
+└── vercel.json                            # regione e cron
 ```
 
 Il punto 5 dei prompt originali (report settimanale) è in `prompts/05-report-settimanale.md`, perché è un prompt e non un documento.
@@ -41,7 +50,7 @@ Il punto 5 dei prompt originali (report settimanale) è in `prompts/05-report-se
 - **Product**: parte da `docs/07-roadmap-prodotto.md` e `docs/02-feature-matrix.md`.
 - **Sales**: `docs/02-feature-matrix.md` (colonna note) e `docs/06-sentiment-voc.md` per obiezioni e argomenti.
 - **Marketing**: `docs/01-analisi-report-settimanale.md` e le metriche competitive in `docs/03-metriche-product-management.md`.
-- **Operations / chi mantiene il sistema**: `docs/04-sistema-monitoring.md`, `config/`, `schema/`, `prompts/`.
+- **Operations / chi mantiene il sistema**: `docs/04-sistema-monitoring.md`, `docs/08-app-vercel.md`, `config/`, `schema/`, `prompts/`.
 
 ## Convenzioni
 
@@ -54,4 +63,4 @@ Il punto 5 dei prompt originali (report settimanale) è in `prompts/05-report-se
 
 1. Validare la feature matrix con chi conosce il prodotto CVing (colonna CVing da completare).
 2. Aggiungere al CRM i campi "competitor presente" e "motivo di perdita" (abilitano le metriche interne di `docs/03-metriche-product-management.md`).
-3. Avviare la fase 1 del sistema di monitoring (`docs/04-sistema-monitoring.md`, sezione "Piano di rilascio").
+3. Mettere in linea la fase 1 del sistema di monitoring su Vercel (`docs/08-app-vercel.md`) e chiudere le decisioni aperte elencate lì (Google News e robots.txt, owner degli alert, definizione di settimana).
