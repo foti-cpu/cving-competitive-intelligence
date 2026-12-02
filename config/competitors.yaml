@@ -1,0 +1,125 @@
+# Anagrafica competitor monitorati.
+# Gli URL marcati "# verificare" vanno confermati prima di attivare il collector.
+competitors:
+  - id: personio
+    nome: Personio
+    tipo: suite
+    paese: DE
+    stato: monitorato
+    sito: https://www.personio.com
+    linkedin: https://www.linkedin.com/company/personio
+    instagram: personio_hr
+    prezzi: https://www.personio.com/hris-platform/
+    changelog:
+      - https://www.personio.com/blog/category/product/
+    help_ai: https://support.personio.de/hc/en-us/articles/38448478421405
+    carriere: null  # verificare
+
+  - id: factorial
+    nome: Factorial
+    tipo: suite
+    paese: ES
+    stato: monitorato
+    sito: https://factorial.it
+    linkedin: https://www.linkedin.com/company/factorialai  # slug ricavato dai post nello storico
+    instagram: factorial
+    prezzi: https://factorial.it/pricing
+    changelog:
+      - https://factorialhr.com/product-launches  # verificare indice
+    help_ai: https://factorialhr.com/ai
+    carriere: null  # verificare
+
+  - id: teamsystem
+    nome: TeamSystem HR
+    tipo: suite
+    paese: IT
+    stato: monitorato
+    sito: https://www.teamsystem.com/hr/teamsystem-hr
+    linkedin: https://www.linkedin.com/company/teamsystem
+    instagram: null
+    prezzi: null  # su richiesta
+    changelog:
+      - https://www.teamsystem.com/magazine/risorse-umane/
+    carriere: null  # verificare
+
+  - id: inrecruiting
+    nome: Inrecruiting (Zucchetti)
+    tipo: ats
+    paese: IT
+    stato: monitorato
+    sito: https://www.in-recruiting.com
+    linkedin: null  # verificare
+    instagram: zucchetti_official
+    prezzi: null  # su richiesta
+    changelog:
+      - https://inrecruiting.freshdesk.com/support/solutions/articles/14000164612--2026-03-release-note  # esempio: indicizzare la cartella release note
+    carriere: null
+
+  - id: teamtailor
+    nome: Teamtailor
+    tipo: ats
+    paese: SE
+    stato: monitorato
+    sito: https://www.teamtailor.com/it
+    linkedin: https://www.linkedin.com/company/teamtailor
+    instagram: null  # verificare
+    prezzi: null  # solo preventivo
+    changelog:
+      - https://www.teamtailor.com/en/productnews/
+    help_ai: https://support.teamtailor.com/en/collections/6213314-co-pilot
+    carriere: null  # verificare
+
+  - id: ncore
+    nome: nCore HR
+    tipo: ats
+    paese: IT
+    stato: monitorato
+    sito: null  # verificare
+    linkedin: https://www.linkedin.com/company/company-ncorehr  # slug ricavato dai post nello storico, verificare
+    instagram: ncorehr
+    prezzi: null
+    changelog:
+      - https://ncore.zendesk.com/hc/en-us
+    carriere: null
+
+  - id: altamira
+    nome: Altamira HRM
+    tipo: suite_mid
+    paese: IT
+    stato: monitorato
+    sito: https://www.altamirahrm.com
+    linkedin: https://www.linkedin.com/company/altamira-srl
+    instagram: altamirahrm
+    prezzi: null
+    changelog:
+      - https://www.altamirahrm.com/en/features/artificial-intelligence
+    carriere: null
+
+  - id: stepsconnect
+    nome: StepsConnect
+    tipo: ats
+    paese: IT
+    stato: monitorato
+    linkedin: https://www.linkedin.com/company/stepsconnect
+    instagram: stepsconnect_it
+
+  - id: arca24
+    nome: Arca24
+    tipo: ats
+    paese: IT
+    stato: monitorato
+    instagram: arca24_hr
+
+  - id: jethr
+    nome: Jet HR
+    tipo: suite
+    paese: IT
+    stato: candidato   # da aggiungere: crescita social più alta in W49
+    instagram: siamo_jethr
+
+# Profili oggi nel foglio ma da rivalutare come competitor diretti
+da_rivalutare:
+  - id: wework
+    motivo: spazi di lavoro, non HR tech
+  - id: jobtome
+    motivo: job board/aggregatore, non ATS

@@ -1,0 +1,59 @@
+# Regole di alert. Valutate in ordine: la prima che corrisponde decide il livello.
+canali:
+  critico: {slack: "#ci-alert", menzione: owner, email: false}
+  importante: {slack: "#ci-alert", modalita: digest, orario: "17:00"}
+  informativo: {destinazione: report_settimanale}
+
+owner:
+  pricing: sales_lead
+  release: product_lead
+  hiring: head_of_sales
+  partnership: head_of_marketing
+  normativa: product_lead
+
+anti_rumore:
+  rilevanza_min: 0.5
+  confidenza_min: 0.6          # sotto soglia: revisione manuale, nessun alert
+  max_alert_per_competitor_tipo_24h: 1
+
+regole:
+  - nome: cambio_prezzi
+    quando: {tipo: pricing_change}
+    livello: critico
+
+  - nome: acquisizione
+    quando: {tipo: acquisizione}
+    livello: critico
+
+  - nome: hiring_italia
+    quando: {tipo: hiring, paese: IT}
+    oppure: {tipo: hiring, lingua_richiesta: italiano}
+    livello: critico
+
+  - nome: rilascio_in_area_debole
+    quando: {tipo: release, area_punteggio_cving_max: 2}   # dalla feature matrix
+    livello: critico
+
+  - nome: rilascio_ai
+    quando: {tipo: release, tema: ai}
+    livello: importante
+
+  - nome: partnership
+    quando: {tipo: partnership}
+    livello: importante
+
+  - nome: picco_share_of_voice
+    quando: {metrica: sov, variazione_vs_media_4w_min: 0.5}
+    livello: importante
+
+  - nome: normativa
+    quando: {tipo: normativa}
+    livello: importante
+
+  - nome: calo_recensioni
+    quando: {metrica: review_trend, delta_rating_max: -0.2}
+    livello: importante
+
+  - nome: default
+    quando: {rilevanza_min: 0.5}
+    livello: informativo

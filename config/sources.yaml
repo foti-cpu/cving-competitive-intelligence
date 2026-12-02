@@ -1,0 +1,72 @@
+# Fonti, strumenti e frequenze (cron in fuso Europe/Rome).
+defaults:
+  timezone: Europe/Rome
+  rate_limit_per_domain_rps: 1
+  rispetta_robots_txt: true
+  retry: {tentativi: 3, backoff_secondi: 60}
+
+fonti:
+  pricing_page:
+    strumento: firecrawl
+    formato: markdown
+    cron: "0 6 * * *"          # ogni giorno alle 06:00
+    diff: true
+    alert_su_cambio: critico
+
+  changelog:
+    strumento: firecrawl
+    formato: markdown
+    cron: "15 6 * * *"
+    diff: true
+    prompt_diff: prompts/riassunto-novita.md
+
+  help_center_ai:
+    strumento: firecrawl
+    cron: "0 7 * * 1"          # lunedì
+    diff: true
+
+  news_rss:
+    strumento: http_rss
+    cron: "0 */6 * * *"        # ogni 6 ore
+    query:
+      competitor: '"{nome}" (HR OR risorse umane OR recruiting OR software)'
+      temi:
+        - '"AI Act" (lavoro OR selezione OR recruiting)'
+        - '"trasparenza retributiva" OR "D.Lgs. 96/2026"'
+        - 'recruiting intelligenza artificiale'
+        - 'employer branding'
+        - 'HR tech Italia startup OR round OR acquisizione'
+    lingue: [it, en]
+    filtro_pertinenza_min: 0.5
+
+  linkedin_company:
+    strumento: metodo_attuale   # valutare apify solo dopo verifica legale
+    cron: "0 8 * * *"
+
+  job_postings:
+    strumento: http_json_o_firecrawl
+    cron: "0 5 * * 1"
+    campi: [titolo, funzione, paese, lingua, seniority, data, url]
+
+  reviews:
+    strumento: export_o_dataset_licenziato
+    piattaforme: [g2, capterra_it, capterra_com]
+    cron: "0 9 1 * *"           # primo del mese
+
+  instagram:
+    strumento: metodo_attuale
+    cron: "0 5 * * 1"
+
+  discovery:
+    strumento: http_rss
+    cron: "30 5 * * 1"
+    query:
+      - 'startup HR tech Italia'
+      - 'nuovo software recruiting AI Italia'
+      - 'ATS italiano lancia'
+    filtro_pertinenza_min: 0.7   # più severo: evita casi tipo WROOM
+
+report_settimanale:
+  cron: "30 6 * * 1"
+  prompt: prompts/05-report-settimanale.md
+  output: google_sheets
