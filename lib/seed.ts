@@ -64,6 +64,23 @@ export async function applicaSchema(sql: postgres.Sql, schemaSql: string): Promi
   return true;
 }
 
+let preparato: Promise<void> | null = null;
+
+/**
+ * Crea lo schema se manca e allinea competitor e fonti alla configurazione, una volta per processo.
+ * Così su Vercel basta impostare DATABASE_URL: le tabelle nascono alla prima richiesta.
+ */
+export function preparaDb(sql: postgres.Sql): Promise<void> {
+  preparato ??= (async () => {
+    await applicaSchema(sql, config.schemaSql);
+    await seed(sql);
+  })().catch((e) => {
+    preparato = null; // al prossimo tentativo riprova
+    throw e;
+  });
+  return preparato;
+}
+
 export async function seed(sql: postgres.Sql): Promise<{ competitor: number; fonti: number; disattivate: number }> {
   for (const c of competitors) {
     await sql`

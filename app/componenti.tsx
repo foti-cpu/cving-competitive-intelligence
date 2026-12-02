@@ -1,21 +1,20 @@
-import { headers } from "next/headers";
-import { haDb } from "@/lib/db.ts";
+import { db, haDb } from "@/lib/db.ts";
+import { preparaDb } from "@/lib/seed.ts";
 
 export function NessunDb() {
   return (
     <div className="errore">
-      Database non configurato: impostare <code>DATABASE_URL</code> e lanciare <code>npm run db:setup</code> (vedi
+      Database non configurato: impostare <code>DATABASE_URL</code> nelle variabili d&apos;ambiente di Vercel (vedi
       docs/08-app-vercel.md).
     </div>
   );
 }
 
-export function dbPronto(): boolean {
-  return haDb();
-}
-
-export async function utenteCorrente(): Promise<string> {
-  return (await headers()).get("x-utente") ?? "anonimo";
+/** True se il database è configurato; alla prima richiesta crea le tabelle e carica competitor e fonti. */
+export async function dbPronto(): Promise<boolean> {
+  if (!haDb()) return false;
+  await preparaDb(db());
+  return true;
 }
 
 export function Percentuale({ v }: { v: number | null | undefined }) {

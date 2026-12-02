@@ -6,7 +6,7 @@ import { aggiornaAzione } from "../segnali/actions.ts";
 export const dynamic = "force-dynamic";
 
 export default async function Azioni() {
-  if (!dbPronto()) return <NessunDb />;
+  if (!(await dbPronto())) return <NessunDb />;
   const sql = db();
   const [azioni, tasso] = await Promise.all([
     sql`

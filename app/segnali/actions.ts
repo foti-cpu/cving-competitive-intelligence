@@ -1,14 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { db } from "@/lib/db.ts";
 
 const REPARTI = ["Sales", "Marketing", "Product", "Operations", "Management"];
 const STATI = ["proposta", "in_corso", "fatta", "scartata"];
 
-async function utente() {
-  return (await headers()).get("x-utente") ?? "anonimo";
+/** Nome scritto nel modulo (la dashboard non ha login). */
+function utente(formData: FormData): string {
+  return String(formData.get("nome") ?? "").trim().slice(0, 80) || "anonimo";
 }
 
 export async function registraFeedback(formData: FormData) {
@@ -17,7 +17,7 @@ export async function registraFeedback(formData: FormData) {
   const nota = String(formData.get("nota") ?? "").slice(0, 1000) || null;
   if (!Number.isInteger(id)) return;
   await db()`
-    insert into signal_feedback (signal_id, utente, pertinente, nota) values (${id}, ${await utente()}, ${pertinente}, ${nota})
+    insert into signal_feedback (signal_id, utente, pertinente, nota) values (${id}, ${utente(formData)}, ${pertinente}, ${nota})
     on conflict (signal_id, utente) do update set pertinente = excluded.pertinente, nota = excluded.nota, created_at = now()`;
   revalidatePath(`/segnali/${id}`);
 }
@@ -31,7 +31,7 @@ export async function prendiInCarico(formData: FormData) {
   const [alert] = await sql`select id from alerts where signal_id = ${id} order by sent_at desc limit 1`;
   await sql`
     insert into actions (signal_id, alert_id, reparto, descrizione, owner, stato)
-    values (${id}, ${alert?.id ?? null}, ${reparto}, ${descrizione}, ${await utente()}, 'in_corso')`;
+    values (${id}, ${alert?.id ?? null}, ${reparto}, ${descrizione}, ${utente(formData)}, 'in_corso')`;
   revalidatePath(`/segnali/${id}`);
   revalidatePath("/azioni");
 }

@@ -1,33 +1,30 @@
 # 08 — App su Vercel (fase 1 del sistema di monitoring)
 
-Implementazione della fase 1 di `docs/04-sistema-monitoring.md` §7: Postgres + raccolta automatica + classificatore + alert + report + riscrittura del foglio. È un'app Next.js che gira su Vercel. Al posto di n8n ci sono i cron di Vercel, perché raccolta, classificazione e report stanno nello stesso codice e nello stesso deploy.
+Implementazione della fase 1 di `docs/04-sistema-monitoring.md` §7: Postgres + raccolta automatica + classificatore + alert + report + riscrittura del foglio. È un'app Next.js che gira su Vercel. Al posto di n8n ci sono i cron di Vercel.
+
+**Nessun servizio a consumo.** L'app non chiama API di LLM né servizi di scraping a pagamento. La classificazione usa regole a parole chiave (`lib/pipeline/regole.ts`) e il report si compone dai dati. I prompt in `prompts/` restano come riferimento delle categorie e per le analisi fatte a mano o con Claude Code. La dashboard non ha login: chi ha il link vede i dati.
 
 ## Cosa fa
 
 | Pezzo | Dove | Note |
 |---|---|---|
 | Raccolta news | `lib/collectors/news.ts` | Feed RSS (Google News e feed diretti), articoli fino a 14 giorni, deduplica per URL normalizzato |
-| Pagine prezzi, changelog, help center AI, eventi | `lib/collectors/pagine.ts` | Snapshot in markdown (Firecrawl se configurato), diff, analisi con `prompts/riassunto-novita.md` |
+| Pagine prezzi, changelog, help center AI, eventi | `lib/collectors/pagine.ts` | Snapshot in markdown, diff con lo snapshot precedente, prezzi prima/dopo estratti dalle righe cambiate |
 | LinkedIn e Instagram | `POST /api/ingest` | Nessuno scraping: il flusso attuale invia i post e i follower all'app (formato sotto) |
-| Classificazione | `lib/pipeline/classifica.ts` | `prompts/classifica-segnale.md`; scarta il rumore (WROOM, GQ, …) e applica le soglie di `sources.yaml` |
+| Classificazione | `lib/pipeline/regole.ts` | Regole a parole chiave sulle categorie di `prompts/classifica-segnale.md`; scarta il rumore (WROOM, GQ, …) e applica le soglie di `sources.yaml`. Meno precisa di un LLM: i segnali si confermano con "Pertinente / Non pertinente" |
 | Alert | `lib/pipeline/alerts.ts` | Regole di `config/alerts.yaml`: i critici partono subito su Slack, gli importanti nel digest delle 17:00 |
-| Report | `lib/pipeline/report.ts` | `prompts/05-report-settimanale.md` con le 4 verifiche automatiche, un nuovo tentativo, poi "da revisionare" |
+| Report | `lib/pipeline/report.ts` | Struttura di `prompts/05-report-settimanale.md`: riassunto, tabella competitor con livello di attenzione, nuovi player e metriche si compilano da soli; pattern e azioni restano da scrivere |
 | Foglio Google | `lib/pipeline/foglio.ts` | Append allo "Storico Intelligence" (colonne invariate), riscrittura di "Segnali" e "Weekly Highlights" |
 | Dashboard | `app/` | Panoramica (SoV, AI Density, copertura), segnali con feedback e "Prendo in carico", report, azioni, matrice, stato |
 
-Tutti i prompt, le regole e le fonti vengono letti da `prompts/` e `config/` in fase di build (`scripts/build-config.ts`): per cambiare una regola basta modificare il file YAML e ridistribuire.
+Regole di alert, fonti, competitor e schema vengono letti da `config/` e `schema/` in fase di build (`scripts/build-config.ts`): per cambiare una regola basta modificare il file YAML e fare push. Alla prima richiesta l'app crea da sola le tabelle e allinea competitor e fonti alla configurazione.
 
 ## Messa in linea su Vercel
 
-1. **Database.** Creare un PostgreSQL in regione UE: Neon dal Vercel Marketplace (regione Frankfurt) oppure Supabase (regione eu-central). Su Neon usare l'URL *pooled*.
-2. **Schema e fonti.** Dal proprio computer, con l'URL del database:
-   ```bash
-   DATABASE_URL="postgres://..." npm run db:setup
-   ```
-   Il comando è idempotente: va rilanciato dopo ogni modifica a `config/competitors.yaml` o `config/sources.yaml`.
-3. **Progetto Vercel.** Importare il repository `cving-competitive-intelligence` (framework Next.js, nessuna impostazione da cambiare). `vercel.json` imposta la regione `fra1` e i cron.
-4. **Variabili d'ambiente** (Project → Settings → Environment Variables). L'elenco completo è in `.env.example`. Il minimo è `DATABASE_URL`, `ANTHROPIC_API_KEY`, `CRON_SECRET` e `DASHBOARD_PASSWORD`. Poi `APP_URL`, `SLACK_WEBHOOK_URL` e `INGEST_TOKEN`.
-5. **Primo giro.** Aprire `/stato`, controllare la configurazione e premere `pagine` (crea il primo snapshot di ogni pagina) e `news`.
+1. **Database.** Un PostgreSQL in regione UE: Neon dal Vercel Marketplace (Storage → Neon, regione Frankfurt), collegato al progetto. Vercel imposta `DATABASE_URL`.
+2. **Variabili d'ambiente** (Project → Settings → Environment Variables): `DATABASE_URL`, `APP_URL`, `CRON_SECRET`, `INGEST_TOKEN`. Facoltative e gratuite: `SLACK_WEBHOOK_URL`, foglio Google. Elenco in `.env.example`.
+3. **Deploy.** Ogni push su `main` viene pubblicato da Vercel. Le tabelle si creano alla prima apertura della dashboard.
+4. **Primi dati.** Arrivano con i cron della mattina dopo, oppure subito inviando i post a `/api/ingest`.
 
 ### Orari dei cron (UTC, `vercel.json`)
 
@@ -63,18 +60,19 @@ curl -X POST "$APP_URL/api/ingest" \
 
 | Comando | A cosa serve |
 |---|---|
-| `npm run dev` | Dashboard in locale (senza password se `DASHBOARD_PASSWORD` non è impostata) |
+| `npm run dev` | Dashboard in locale |
 | `npm test` | Test unitari; con `TEST_DATABASE_URL` anche quelli di integrazione su un PostgreSQL vero |
 | `npm run job -- news` | Esegue un job da riga di comando (`--settimanale` forza i giri del lunedì) |
-| `npm run eval:classificatore` | Casi di regressione del prompt di classificazione con Claude vero |
+| `npm run db:setup` | Crea schema e fonti a mano (l'app lo fa comunque da sola) |
 
 ## Decisioni aperte
 
 1. **Google News e robots.txt.** Il `robots.txt` di news.google.com (verificato il 2026-12-02) vieta `/rss/search` a tutti i bot. Con `rispetta_robots_txt: true` (oggi in `sources.yaml`) le query Google News vengono saltate e compaiono come errore in `/stato`. Ci sono tre strade: (a) aggiungere in `news_rss.feed_diretti` i feed RSS di testate e siti HR che li consentono; (b) usare un fornitore autorizzato (NewsAPI o GDELT, da integrare); (c) dopo una verifica legale, impostare `rispetta_robots_txt: false` solo per `news_rss`. Finché non si decide, la parte news del report si basa solo sui post inviati tramite ingest.
-2. **Riga CVing della feature matrix.** Finché è vuota, la regola critica `rilascio_in_area_debole` non scatta e il report scrive "n.v." per i punteggi CVing.
+2. **Riga CVing della feature matrix.** Finché è vuota, la regola critica `rilascio_in_area_debole` non scatta.
+5. **Accesso alla dashboard.** È pubblica per chi ha il link. Per limitarla senza costi: Vercel → Settings → Deployment Protection (copre la produzione solo sui piani a pagamento), oppure reintrodurre una password nell'app.
 3. **Owner degli alert.** `acquisizione` non ha un owner in `alerts.yaml`. Le menzioni Slack funzionano solo dopo aver impostato `SLACK_OWNER_<RUOLO>`.
 4. **Definizione di settimana.** L'app usa la settimana ISO 8601 (lunedì–domenica). Va confermato che lo Storico del foglio usa la stessa: vedi l'intervallo "23–30 novembre" in docs/01, che con la settimana ISO è la W48 e non la W49.
 
-## Costi indicativi
+## Costi
 
-Il classificatore gira una volta per item, a effort `low`. L'analisi dei diff gira solo quando una pagina cambia. Il report gira una volta a settimana, a effort `high`. Il modello è configurabile con `CLAUDE_MODEL` (default `claude-opus-5-5`). Per ridurre i costi del classificatore si può indicare un modello più economico: è una scelta da fare dopo aver misurato la qualità con `npm run eval:classificatore`.
+Nessuno oltre ai piani gratuiti di Vercel (Hobby) e Neon (Free): niente API a consumo. Il piano Hobby limita i cron a una volta al giorno, già rispettato da `vercel.json`.

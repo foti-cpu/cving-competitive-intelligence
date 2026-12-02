@@ -2,13 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db.ts";
 import { valuta } from "@/lib/pipeline/alerts.ts";
-import { BadgeTipo, dataIt, dataOraIt, dbPronto, NessunDb, utenteCorrente } from "../../componenti.tsx";
+import { BadgeTipo, dataIt, dataOraIt, dbPronto, NessunDb } from "../../componenti.tsx";
 import { prendiInCarico, registraFeedback } from "../actions.ts";
 
 export const dynamic = "force-dynamic";
 
 export default async function Segnale({ params }: { params: Promise<{ id: string }> }) {
-  if (!dbPronto()) return <NessunDb />;
+  if (!(await dbPronto())) return <NessunDb />;
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
   const sql = db();
@@ -23,7 +23,6 @@ export default async function Segnale({ params }: { params: Promise<{ id: string
     sql`select reparto, descrizione, owner, stato, created_at from actions where signal_id = ${id} order by created_at`,
     sql`select livello, regola, canale, sent_at from alerts where signal_id = ${id}`,
   ]);
-  const utente = await utenteCorrente();
   const esito = valuta(s as never);
 
   return (
@@ -44,7 +43,7 @@ export default async function Segnale({ params }: { params: Promise<{ id: string
 
       <div className="card">
         <p>
-          <strong>Riassunto (generato automaticamente):</strong> {s.riassunto ?? "–"}
+          <strong>Riassunto:</strong> {s.riassunto ?? "–"}
         </p>
         {s.impatto_cving && (
           <p>
@@ -71,6 +70,7 @@ export default async function Segnale({ params }: { params: Promise<{ id: string
       <h2>È pertinente?</h2>
       <form action={registraFeedback} className="riga">
         <input type="hidden" name="signal_id" value={id} />
+        <input name="nome" required placeholder="Il tuo nome" maxLength={80} size={14} aria-label="Il tuo nome" />
         <input name="nota" placeholder="Nota (facoltativa)" maxLength={1000} style={{ flex: "1 1 240px" }} />
         <button name="pertinente" value="1" type="submit">
           Pertinente
@@ -93,6 +93,7 @@ export default async function Segnale({ params }: { params: Promise<{ id: string
       <h2>Prendo in carico</h2>
       <form action={prendiInCarico} className="riga">
         <input type="hidden" name="signal_id" value={id} />
+        <input name="nome" required placeholder="Il tuo nome" maxLength={80} size={14} aria-label="Il tuo nome" />
         <select name="reparto" defaultValue="Sales" aria-label="Reparto">
           {["Sales", "Marketing", "Product", "Operations", "Management"].map((r) => (
             <option key={r}>{r}</option>
@@ -100,7 +101,7 @@ export default async function Segnale({ params }: { params: Promise<{ id: string
         </select>
         <input name="descrizione" required placeholder="Cosa faccio" maxLength={2000} style={{ flex: "1 1 280px" }} />
         <button className="primario" type="submit">
-          Prendo in carico ({utente})
+          Prendo in carico
         </button>
       </form>
       {azioni.length > 0 && (

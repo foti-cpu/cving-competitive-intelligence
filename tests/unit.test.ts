@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { confrontoSicuro, verificaBearer, verificaCredenziali } from "../lib/auth.ts";
+import { confrontoSicuro, verificaBearer } from "../lib/auth.ts";
 import { parseRss } from "../lib/collectors/news.ts";
-import { normalizzaMarkdown, tipoSegnaleDaDiff } from "../lib/collectors/pagine.ts";
+import { analizzaDiff, normalizzaMarkdown, segnaleDaDiff } from "../lib/collectors/pagine.ts";
 import { config, punteggiCving, trovaCompetitor } from "../lib/config.ts";
 import { consentito, parseRobots } from "../lib/http.ts";
 import { markdownHtml } from "../lib/markdown.ts";
-import { compila, estraiPrompt, parseCsv } from "../lib/parsing.ts";
+import { parseCsv } from "../lib/parsing.ts";
 import { valuta, type SegnaleValutabile } from "../lib/pipeline/alerts.ts";
-import { verificaReport } from "../lib/pipeline/report.ts";
+import { classificaConRegole } from "../lib/pipeline/regole.ts";
+import { componiReport, livelloAttenzione, type SegnaleReport } from "../lib/pipeline/report.ts";
+import type { MetricheSettimana } from "../lib/pipeline/metriche.ts";
 import { fontiDaConfig } from "../lib/seed.ts";
 import { chiaveSegnale, intervalloSettimana, normUrl, settimanaIso, settimanaPrecedente } from "../lib/util.ts";
 
@@ -39,23 +41,6 @@ describe("parsing", () => {
       ["a", "b"],
       ["x, y", 'di "lui"'],
     ]);
-  });
-  it("estrae i prompt dai file in prompts/", () => {
-    for (const k of ["classifica", "riassunto", "report"] as const) {
-      expect(config.prompts[k].system.length).toBeGreaterThan(200);
-      expect(config.prompts[k].user).toMatch(/\{\{/);
-    }
-    expect(() => estraiPrompt("# niente")).toThrow();
-  });
-  it("compila i template e segnala i segnaposto mancanti", () => {
-    expect(compila("Ciao {{nome}}\n# commento\nfine", { nome: "CVing" })).toBe("Ciao CVing\nfine");
-    expect(() => compila("{{manca}}", {})).toThrow(/manca/);
-  });
-  it("compila tutti i template reali con i valori che passa l'app", () => {
-    const c = compila(config.prompts.classifica.user, {
-      fonte: "f", source_type: "news_rss", data: "2026-12-01", competitor_query: "Factorial", url: "u", titolo: "t", testo_troncato_a_3000_caratteri: "x",
-    });
-    expect(c).not.toMatch(/\{\{/);
   });
 });
 
@@ -141,44 +126,74 @@ describe("regole di alert", () => {
 });
 
 describe("pagine", () => {
-  it("mappa il tipo del diff sui tipi dei segnali", () => {
-    const a = { cambio_rilevante: true, cambiamenti: [], titolo: "", riassunto: "", impatto_cving: "", rilevanza: 1, confidenza: 1 };
-    expect(tipoSegnaleDaDiff({ ...a, tipo: "documentazione" })).toBe("altro");
-    expect(tipoSegnaleDaDiff({ ...a, tipo: "pricing_change" })).toBe("pricing_change");
-    expect(tipoSegnaleDaDiff({ ...a, tipo: "nessuno" })).toBeNull();
-    expect(tipoSegnaleDaDiff({ ...a, tipo: "release", cambio_rilevante: false })).toBeNull();
+  it("riconosce un cambio di prezzo nel diff", () => {
+    const diff = "--- precedente\n+++ attuale\n@@ -1,2 +1,2 @@\n # Prezzi\n-Piano Base: €5,9 per dipendente\n+Piano Base: €6,5 per dipendente\n";
+    const a = analizzaDiff(diff);
+    expect(a).toMatchObject({ prezzi_prima: ["€5,9"], prezzi_dopo: ["€6,5"] });
+    expect(segnaleDaDiff("pricing_page", a)).toMatchObject({ tipo: "pricing_change" });
+    expect(segnaleDaDiff("changelog", a)).toMatchObject({ tipo: "release" });
+    const testo = analizzaDiff("--- a\n+++ b\n-Scopri di più\n+Scopri tutto\n");
+    expect(segnaleDaDiff("pricing_page", testo)).toMatchObject({ tipo: "altro" });
+    expect(segnaleDaDiff("pricing_page", analizzaDiff("--- a\n+++ b\n"))).toBeNull();
   });
   it("ignora il copyright e le righe vuote ripetute", () => {
     expect(normalizzaMarkdown("Piano Pro\n\n\n\n© 2026 Factorial  \nfine  ")).toBe("Piano Pro\n\nfine");
   });
 });
 
-describe("verifiche del report", () => {
-  const md = `## 1. Executive Summary
-- uno (https://a.it/1)
-- due
-
-## 2. Tabella competitor
-| Competitor | Novità |
-|---|---|
-| Personio | x |
-| Inrecruiting (Zucchetti) | y |
-
-## 3. Pattern emergenti e insight strategici
-## 4. Nuovi player emersi
-## 5. Azioni raccomandate per Product e Sales`;
-  it("passa quando tutto è a posto", () => {
-    expect(verificaReport(md, ["Personio", "Inrecruiting (Zucchetti)"], new Set(["https://a.it/1"])).ok).toBe(true);
+describe("classificatore a regole (casi di prompts/classifica-segnale.md)", () => {
+  const c = (titolo: string, tipoFonte: string, competitorQuery: string | null = null, testo = "") =>
+    classificaConRegole({ titolo, testo, tipoFonte, competitorQuery });
+  it("scarta WROOM (e-mobility) e GQ", () => {
+    expect(c("E-Mobility: WROOM chiude il primo anno con 800mila € di fatturato", "discovery").pertinente).toBe(false);
+    expect(c("Se al party Men of the Year 2026 di GQ Italia si celebra lo stile", "news_rss").pertinente).toBe(false);
   });
-  it("trova link inventati e competitor mancanti", () => {
-    const v = verificaReport(md, ["Personio", "Factorial"], new Set());
-    expect(v.ok).toBe(false);
-    expect(v.link_inventati).toEqual(["https://a.it/1"]);
-    expect(v.competitor_mancanti).toEqual(["Factorial"]);
+  it("Factorial che assume per il mercato italiano è hiring in Italia", () => {
+    const r = c("We're #hiring a new Partner Account Manager & Business Development - Italian Market", "linkedin_company", "factorial");
+    expect(r).toMatchObject({ pertinente: true, competitor: "factorial", tipo: "hiring", paese: "IT" });
+    expect(r.rilevanza).toBeGreaterThanOrEqual(0.8);
+    expect(valuta({ ...r, competitor_id: r.competitor })).toMatchObject({ livello: "critico", regola: "hiring_italia" });
   });
-  it("rifiuta più di 5 bullet nell'Executive Summary", () => {
-    const lungo = md.replace("- due", "- 2\n- 3\n- 4\n- 5\n- 6");
-    expect(verificaReport(lungo, ["Personio"], new Set(["https://a.it/1"])).executive_summary_max_5).toBe(false);
+  it("lingua italiana richiesta in un annuncio estero", () => {
+    expect(c("Factorial busca Account Executive con italiano nativo (Barcelona)", "linkedin_company", "factorial")).toMatchObject({ tipo: "hiring", lingua_richiesta: "italiano" });
+  });
+  it("l'Analytics Agent di Personio è un rilascio AI", () => {
+    const r = c("New in Personio: the Analytics Agent builds reports on request", "linkedin_company", "personio");
+    expect(r).toMatchObject({ competitor: "personio", tipo: "release", area: "AI features" });
+    expect(r.rilevanza).toBeGreaterThanOrEqual(0.8);
+  });
+  it("il Black Friday di nCore è una campagna poco rilevante", () => {
+    const r = c("Questo Black Friday niente sconti da parte nostra", "linkedin_company", "ncore");
+    expect(r).toMatchObject({ tipo: "campagna", competitor: "ncore" });
+    expect(r.rilevanza).toBeLessThanOrEqual(0.5);
+  });
+  it("una news della query di un competitor che non lo cita è scartata", () => {
+    expect(c("Il mercato del lavoro a novembre", "news_rss", "personio").pertinente).toBe(false);
+  });
+  it("una news di tema sull'AI Act è pertinente", () => {
+    expect(c("AI Act: nuove regole per la selezione del personale", "news_rss")).toMatchObject({ pertinente: true, sezione: "Tema", tema: "AI Act e lavoro", tipo: "normativa" });
+  });
+});
+
+describe("report", () => {
+  const s = (x: Partial<SegnaleReport>): SegnaleReport => ({
+    competitor_id: "factorial", competitor: "Factorial", sezione: "Competitor", tipo: "altro", area: null, tema: null,
+    titolo: "T", fonte: "LinkedIn", data_evento: "2026-12-01", link: "https://x.it/1", rilevanza: 0.7, pertinente: true, paese: null, ...x,
+  });
+  it("livello di attenzione come in prompts/05", () => {
+    expect(livelloAttenzione([s({ tipo: "pricing_change" })], false)).toBe("Alto");
+    expect(livelloAttenzione([s({ tipo: "hiring", paese: "IT" })], false)).toBe("Alto");
+    expect(livelloAttenzione([s({ tipo: "release" })], false)).toBe("Medio");
+    expect(livelloAttenzione([s({ tipo: "opinione" })], false)).toBe("Basso");
+    expect(livelloAttenzione([], true)).toBe("Alto");
+  });
+  it("ha le 5 sezioni e una riga per competitor monitorato", () => {
+    const m: MetricheSettimana = { settimana: "2026-W49", sov: { factorial: 1 }, sov_media_4w: {}, picchi_sov: [], ai_density: {}, copertura: null, fonti: {}, instagram_var_pct: {}, segnali: { totali: 2, pertinenti: 1, scartati: 1 } };
+    const md = componiReport("2026-W49", [s({ titolo: "Factorial | assume" }), s({ pertinente: false, titolo: "WROOM" })], m);
+    for (const h of ["Executive Summary", "Tabella competitor", "Pattern emergenti", "Nuovi player", "Azioni raccomandate"]) expect(md).toContain(h);
+    for (const n of ["Personio", "Factorial", "TeamSystem HR", "Arca24"]) expect(md).toMatch(new RegExp(`^\\| ${n}`, "m"));
+    expect(md).not.toContain("WROOM");
+    expect(md).toContain("Factorial / assume"); // il | nel titolo non rompe la tabella
   });
 });
 
@@ -192,21 +207,6 @@ describe("markdown sicuro", () => {
 });
 
 describe("autenticazione", () => {
-  const basic = (u: string, p: string) => `Basic ${btoa(`${u}:${p}`)}`;
-  it("password comune: il nome utente firma le azioni", () => {
-    const env = { DASHBOARD_PASSWORD: "segreta", NODE_ENV: "production" };
-    expect(verificaCredenziali(basic("anna", "segreta"), env)).toEqual({ ok: true, utente: "anna" });
-    expect(verificaCredenziali(basic("anna", "sbagliata"), env)).toMatchObject({ ok: false });
-    expect(verificaCredenziali(null, env)).toMatchObject({ ok: false });
-  });
-  it("utenti per persona", () => {
-    const env = { DASHBOARD_USERS: "anna:pw1,marco:pw2", NODE_ENV: "production" };
-    expect(verificaCredenziali(basic("marco", "pw2"), env)).toEqual({ ok: true, utente: "marco" });
-    expect(verificaCredenziali(basic("marco", "pw1"), env)).toMatchObject({ ok: false });
-  });
-  it("in produzione senza password la dashboard resta chiusa", () => {
-    expect(verificaCredenziali(null, { NODE_ENV: "production" })).toEqual({ ok: false, motivo: "non_configurato" });
-  });
   it("bearer per cron e ingest", () => {
     expect(verificaBearer("Bearer abc", "abc")).toBe(true);
     expect(verificaBearer("Bearer abd", "abc")).toBe(false);

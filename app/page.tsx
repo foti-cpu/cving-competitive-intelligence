@@ -8,7 +8,7 @@ import { Barra, BadgeTipo, dataOraIt, dbPronto, NessunDb, Percentuale } from "./
 export const dynamic = "force-dynamic";
 
 export default async function Panoramica({ searchParams }: { searchParams: Promise<{ settimana?: string }> }) {
-  if (!dbPronto()) return <NessunDb />;
+  if (!(await dbPronto())) return <NessunDb />;
   const sp = await searchParams;
   const corrente = settimanaIso(new Date());
   const settimana = sp.settimana && /^\d{4}-W\d{2}$/.test(sp.settimana) ? sp.settimana : corrente;

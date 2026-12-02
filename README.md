@@ -39,7 +39,6 @@ App (Next.js su Vercel, vedi docs/08-app-vercel.md)
 ├── lib/                                   # collector, classificatore, alert, report, foglio Google
 ├── scripts/                               # build della config, setup del DB, job da riga di comando, eval
 ├── tests/                                 # test unitari e di integrazione
-├── proxy.ts                               # accesso con password alla dashboard
 └── vercel.json                            # regione e cron
 ```
 

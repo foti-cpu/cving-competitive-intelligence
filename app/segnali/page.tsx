@@ -11,7 +11,7 @@ const TIPI = ["release", "pricing_change", "partnership", "acquisizione", "hirin
 type Filtri = { settimana?: string; competitor?: string; tipo?: string; scartati?: string; revisione?: string };
 
 export default async function Segnali({ searchParams }: { searchParams: Promise<Filtri> }) {
-  if (!dbPronto()) return <NessunDb />;
+  if (!(await dbPronto())) return <NessunDb />;
   const f = await searchParams;
   const settimana = f.settimana && /^\d{4}-W\d{2}$/.test(f.settimana) ? f.settimana : settimanaIso(new Date());
   const sql = db();

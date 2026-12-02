@@ -1,4 +1,4 @@
-// Test end-to-end su un PostgreSQL vero con un LLM finto.
+// Test end-to-end su un PostgreSQL vero (nessun servizio esterno).
 // Richiede TEST_DATABASE_URL verso un server dove l'utente può creare database, es.:
 //   TEST_DATABASE_URL=postgres://postgres@localhost:5433/postgres npm test
 import { readFileSync } from "node:fs";
@@ -9,69 +9,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { raccogliNews } from "../lib/collectors/news.ts";
 import { raccogliPagine } from "../lib/collectors/pagine.ts";
 import { ingerisci, SchemaIngest } from "../lib/ingest.ts";
-import type { AnalisiDiff, Classificazione, Llm } from "../lib/llm.ts";
 import { inviaDigest } from "../lib/pipeline/alerts.ts";
 import { classificaCoda } from "../lib/pipeline/classifica.ts";
 import { metricheSettimana } from "../lib/pipeline/metriche.ts";
 import { generaReport } from "../lib/pipeline/report.ts";
-import { applicaSchema, seed } from "../lib/seed.ts";
+import { applicaSchema, preparaDb, seed } from "../lib/seed.ts";
 import { settimanaIso } from "../lib/util.ts";
 
 const URL_ADMIN = process.env.TEST_DATABASE_URL;
 const NOME_DB = `ci_test_${process.pid}`;
-
-// --- LLM finto: decide in base al titolo, come farebbe il prompt sui casi di regressione ---
-const chiamate = { classifica: 0, diff: 0, report: 0 };
-let reportValido = true;
-
-const finto: Llm = {
-  async classifica(i) {
-    chiamate.classifica++;
-    const t = i.titolo.toLowerCase();
-    const base: Classificazione = {
-      pertinente: true, motivo_non_pertinente: null, competitor: null, soggetto: null, sezione: "Competitor", tema: null,
-      tipo: "altro", area: null, paese: null, lingua_richiesta: null, rilevanza: 0.5, confidenza: 0.9, sentiment: "neutro",
-      riassunto: `Riassunto: ${i.titolo}`, impatto_cving: null,
-    };
-    if (t.includes("wroom")) return { ...base, pertinente: false, motivo_non_pertinente: "e-mobility, non HR", sezione: "Discovery", rilevanza: 0.1 };
-    if (t.includes("hiring")) return { ...base, competitor: "factorial", tipo: "hiring", paese: "IT", rilevanza: 0.85, impatto_cving: "Pressione commerciale in Italia" };
-    if (t.includes("analytics agent")) return { ...base, competitor: "Personio", tipo: "release", area: "AI features", tema: "Recruiting & AI", rilevanza: 0.9 };
-    if (t.includes("partnership")) return { ...base, competitor: "Teamtailor", tipo: "partnership", rilevanza: 0.7 };
-    if (t.includes("dubbio")) return { ...base, competitor: "nCore HR", tipo: "campagna", rilevanza: 0.6, confidenza: 0.4 };
-    if (t.includes("startup")) return { ...base, sezione: "Discovery", soggetto: "NuovaHR", rilevanza: 0.6 }; // sotto soglia 0.7 discovery
-    if (t.includes("ai act")) return { ...base, sezione: "Tema", tema: "AI Act e lavoro", tipo: "normativa", rilevanza: 0.8 };
-    return base;
-  },
-  async analizzaDiff(i): Promise<AnalisiDiff> {
-    chiamate.diff++;
-    const prezzo = i.diff_md.includes("6,5");
-    return {
-      cambio_rilevante: prezzo, tipo: prezzo ? "pricing_change" : "nessuno",
-      cambiamenti: prezzo ? [{ cosa: "Prezzo base", prima: "€5,9", dopo: "€6,5", area: null }] : [],
-      titolo: "Factorial alza il prezzo base", riassunto: "Prezzo base da €5,9 a €6,5.", impatto_cving: "Argomento per Sales.",
-      rilevanza: 0.95, confidenza: 0.9,
-    };
-  },
-  async generaReport(msg) {
-    chiamate.report++;
-    const link = msg.match(/"link":"(https?:[^"]+)"/)?.[1] ?? "";
-    const righe = ["Personio", "Factorial", "TeamSystem HR", "Inrecruiting", "Teamtailor", "nCore HR", "Altamira HRM", "StepsConnect", "Arca24"]
-      .map((n) => `| ${n} | Nessuna novità | – | – | Basso |`);
-    return [
-      "## 1. Executive Summary",
-      `- Factorial cerca personale per l'Italia (LinkedIn, ${link})`,
-      "## 2. Tabella competitor",
-      "| Competitor | Novità | Partnership | Prodotto | Attenzione |",
-      "|---|---|---|---|---|",
-      ...righe,
-      "## 3. Pattern emergenti e insight strategici",
-      "## 4. Nuovi player emersi",
-      "Nessun nuovo player pertinente",
-      "## 5. Azioni raccomandate per Product e Sales",
-      reportValido ? "" : "Vedi https://link-inventato.example/x",
-    ].join("\n");
-  },
-};
 
 // --- Server HTTP locale: pagina prezzi e feed RSS ---
 let server: Server;
@@ -159,36 +105,34 @@ describe.skipIf(!URL_ADMIN)("pipeline completa", () => {
   });
 
   it("classifica la coda, scarta il rumore e manda subito gli alert critici", async () => {
-    const r = await classificaCoda(sql, finto, { scadenza: Date.now() + 60000 });
+    const r = await classificaCoda(sql, { scadenza: Date.now() + 60000 });
     expect(r).toMatchObject({ classificati: 8, errori: 0, inCoda: 0 });
     const segnali = await sql`select titolo, competitor_id, pertinente, sezione, tipo from signals order by id`;
     const per = (t: string) => segnali.find((s) => s.titolo.includes(t))!;
     expect(per("WROOM")).toMatchObject({ pertinente: false });
-    expect(per("startup")).toMatchObject({ pertinente: false, sezione: "Discovery" }); // soglia discovery 0.7
+    expect(per("startup")).toMatchObject({ pertinente: false, sezione: "Discovery" }); // sotto la soglia discovery 0.7
     expect(per("Analytics Agent")).toMatchObject({ competitor_id: "personio", tipo: "release", pertinente: true });
     expect(per("AI Act")).toMatchObject({ competitor_id: null, sezione: "Tema", pertinente: true });
     const [scarto] = await sql`select stato, motivo_scarto from raw_items where titolo like '%WROOM%'`;
-    expect(scarto).toMatchObject({ stato: "scartato", motivo_scarto: "e-mobility, non HR" });
+    expect(scarto).toMatchObject({ stato: "scartato", motivo_scarto: "settore non HR (parole chiave fuori tema)" });
     const alert = await sql`select a.regola, a.livello, a.canale from alerts a`;
     expect(alert).toEqual([{ regola: "hiring_italia", livello: "critico", canale: "dashboard" }]);
   });
 
   it("rileva il cambio di prezzo, salva il diff e crea un alert critico", async () => {
-    const primo = await raccogliPagine(sql, finto, { tipi: ["pricing_page"], scadenza: Date.now() + 60000 });
+    const primo = await raccogliPagine(sql, { tipi: ["pricing_page"], scadenza: Date.now() + 60000 });
     expect(primo.cambiate).toBe(1);
     expect(primo.errori.some((e) => e.includes("robots.txt"))).toBe(true); // /vietato bloccato da robots.txt
-    const stesso = await raccogliPagine(sql, finto, { tipi: ["pricing_page"], scadenza: Date.now() + 60000 });
+    const stesso = await raccogliPagine(sql, { tipi: ["pricing_page"], scadenza: Date.now() + 60000 });
     expect(stesso.cambiate).toBe(0);
-    expect(chiamate.diff).toBe(0);
 
     prezzo = "€6,5";
-    await raccogliPagine(sql, finto, { tipi: ["pricing_page"], scadenza: Date.now() + 60000 });
-    expect(chiamate.diff).toBe(1);
+    await raccogliPagine(sql, { tipi: ["pricing_page"], scadenza: Date.now() + 60000 });
     const [snap] = await sql`select diff_md, analisi from page_snapshots where analisi is not null`;
     expect(snap.diff_md).toContain("+Piano Base: €6,5");
-    expect(snap.analisi.cambiamenti[0]).toMatchObject({ prima: "€5,9", dopo: "€6,5" });
-    const [s] = await sql`select id, tipo, competitor_id, source_type from signals where tipo = 'pricing_change'`;
-    expect(s).toMatchObject({ competitor_id: "factorial", source_type: "pricing_page" });
+    expect(snap.analisi).toMatchObject({ prezzi_prima: ["€5,9"], prezzi_dopo: ["€6,5"] });
+    const [s] = await sql`select id, tipo, competitor_id, source_type, titolo from signals where tipo = 'pricing_change'`;
+    expect(s).toMatchObject({ competitor_id: "factorial", source_type: "pricing_page", titolo: "Factorial: prezzi cambiati (€5,9 → €6,5)" });
     const [a] = await sql`select regola from alerts where signal_id = ${s.id}`;
     expect(a.regola).toBe("cambio_prezzi");
   });
@@ -209,17 +153,17 @@ describe.skipIf(!URL_ADMIN)("pipeline completa", () => {
     expect(Object.values(m.sov).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 2);
   });
 
-  it("genera il report e lo marca da revisionare se inventa link", async () => {
+  it("genera il report della settimana dai dati", async () => {
     const settimana = settimanaIso(new Date());
-    const ok = await generaReport(sql, finto, settimana);
-    expect(ok.stato).toBe("ok");
-    expect(chiamate.report).toBe(1);
-    reportValido = false;
-    const ko = await generaReport(sql, finto, settimana);
-    expect(ko.stato).toBe("da_revisionare");
-    expect(ko.verifiche.link_inventati).toEqual(["https://link-inventato.example/x"]);
-    expect(chiamate.report).toBe(3); // un solo nuovo tentativo
-    const [r] = await sql`select stato from weekly_reports where settimana = ${settimana}`;
-    expect(r.stato).toBe("da_revisionare");
+    const r = await generaReport(sql, settimana);
+    expect(r.segnali).toBeGreaterThan(5);
+    const [rep] = await sql`select contenuto_md, stato from weekly_reports where settimana = ${settimana}`;
+    expect(rep.stato).toBe("ok");
+    expect(rep.contenuto_md).toMatch(/^\| Factorial \|.*\| Alto \|$/m); // cambio prezzi + hiring in Italia
+    expect(rep.contenuto_md).not.toContain("WROOM");
+  });
+
+  it("preparaDb non tocca un database già pronto", async () => {
+    await expect(preparaDb(sql)).resolves.toBeUndefined();
   });
 });

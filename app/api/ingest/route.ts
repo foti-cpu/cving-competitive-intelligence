@@ -2,6 +2,7 @@
 import { verificaBearer } from "@/lib/auth.ts";
 import { db } from "@/lib/db.ts";
 import { ingerisci, SchemaIngest } from "@/lib/ingest.ts";
+import { preparaDb } from "@/lib/seed.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -17,5 +18,7 @@ export async function POST(req: Request) {
   }
   const p = SchemaIngest.safeParse(corpo);
   if (!p.success) return Response.json({ errore: "formato non valido", dettagli: p.error.issues }, { status: 400 });
-  return Response.json(await ingerisci(db(), p.data));
+  const sql = db();
+  await preparaDb(sql);
+  return Response.json(await ingerisci(sql, p.data));
 }

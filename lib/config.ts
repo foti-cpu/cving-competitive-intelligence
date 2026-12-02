@@ -1,5 +1,4 @@
 import generata from "./generated/config.json" with { type: "json" };
-import type { PromptEstratto } from "./parsing.ts";
 
 export interface Competitor {
   id: string;
@@ -61,6 +60,7 @@ export interface RigaMatrice {
 }
 
 interface Config {
+  schemaSql: string;
   urlDaVerificare: string[];
   competitors: { competitors: Competitor[]; da_rivalutare?: { id: string; motivo: string }[] };
   sources: {
@@ -68,7 +68,6 @@ interface Config {
     fonti: Record<string, ConfigFonte>;
   };
   alerts: ConfigAlert;
-  prompts: Record<"classifica" | "riassunto" | "report" | "sentiment", PromptEstratto>;
   featureMatrix: RigaMatrice[];
 }
 

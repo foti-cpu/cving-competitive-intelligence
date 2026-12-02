@@ -16,11 +16,9 @@
     "typecheck": "npm run genconfig && tsc --noEmit",
     "test": "npm run genconfig && vitest run",
     "db:setup": "npm run genconfig && tsx scripts/db-setup.ts",
-    "job": "npm run genconfig && tsx scripts/run-job.ts",
-    "eval:classificatore": "npm run genconfig && tsx scripts/eval-classificatore.ts"
+    "job": "npm run genconfig && tsx scripts/run-job.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.16.0",
     "diff": "^9.0.0",
     "fast-xml-parser": "^5.12.1",
     "google-auth-library": "^11.3.4",

@@ -1,9 +1,6 @@
 import { db } from "@/lib/db.ts";
-import { DESCRIZIONE_JOB, JOBS } from "@/lib/jobs.ts";
-import { haLlm, MODELLO } from "@/lib/llm.ts";
 import { haFoglio } from "@/lib/pipeline/foglio.ts";
 import { dataOraIt, dbPronto, NessunDb } from "../componenti.tsx";
-import { EseguiJob } from "./EseguiJob.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -25,19 +22,17 @@ export default async function Stato() {
     <div className="tab">
       <table>
         <tbody>
-          <Voce ok={dbPronto()} nome="DATABASE_URL" nota="PostgreSQL 14+ (Neon o Supabase, regione UE)" />
-          <Voce ok={haLlm()} nome="ANTHROPIC_API_KEY" nota={`Classificazione, diff e report · modello ${MODELLO}`} />
+          <Voce ok={Boolean(env.DATABASE_URL)} nome="DATABASE_URL" nota="PostgreSQL (Neon, regione UE)" />
           <Voce ok={Boolean(env.CRON_SECRET)} nome="CRON_SECRET" nota="Senza, i cron di Vercel ricevono 401" />
-          <Voce ok={Boolean(env.SLACK_WEBHOOK_URL)} nome="SLACK_WEBHOOK_URL" nota="Senza, gli alert restano solo in dashboard" />
-          <Voce ok={Boolean(env.FIRECRAWL_API_KEY)} nome="FIRECRAWL_API_KEY" nota="Senza, le pagine si scaricano direttamente (meno pulite)" />
-          <Voce ok={haFoglio()} nome="Google Sheet" nota="GOOGLE_SERVICE_ACCOUNT_JSON + GOOGLE_SHEET_ID" />
           <Voce ok={Boolean(env.INGEST_TOKEN)} nome="INGEST_TOKEN" nota="Per inviare post LinkedIn e follower Instagram dal flusso attuale" />
           <Voce ok={Boolean(env.APP_URL)} nome="APP_URL" nota="Link alla dashboard negli alert Slack" />
+          <Voce ok={Boolean(env.SLACK_WEBHOOK_URL)} nome="SLACK_WEBHOOK_URL (facoltativa)" nota="Senza, gli alert restano solo in dashboard" />
+          <Voce ok={haFoglio()} nome="Google Sheet (facoltativo)" nota="GOOGLE_SERVICE_ACCOUNT_JSON + GOOGLE_SHEET_ID" />
         </tbody>
       </table>
     </div>
   );
-  if (!dbPronto())
+  if (!(await dbPronto()))
     return (
       <>
         <h1>Stato</h1>
@@ -119,18 +114,11 @@ export default async function Stato() {
         </>
       )}
 
-      <h2>Esegui ora</h2>
-      <p className="piccolo muto">I job girano anche da soli secondo vercel.json. Ogni esecuzione dura al massimo 5 minuti.</p>
-      <div className="griglia">
-        {JOBS.map((j) => (
-          <div className="card" key={j}>
-            <div className="piccolo muto" style={{ marginBottom: 8 }}>
-              {DESCRIZIONE_JOB[j]}
-            </div>
-            <EseguiJob job={j} etichetta={j} settimanale={j === "news" || j === "pagine"} />
-          </div>
-        ))}
-      </div>
+      <h2>Pianificazione</h2>
+      <p className="piccolo muto">
+        I job girano da soli con i cron di Vercel (vercel.json): news alle 5:00, pagine alle 6:00, classificazione alle
+        6:30, digest alle 17:00 e report il lunedì alle 6:30 (ora di Roma, in inverno).
+      </p>
     </>
   );
 }
