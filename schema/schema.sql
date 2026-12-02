@@ -56,9 +56,17 @@ CREATE TABLE raw_items (
   testo          text,
   published_at   timestamptz,
   ingested_at    timestamptz NOT NULL DEFAULT now(),
-  payload        jsonb                               -- risposta originale del collector
+  payload        jsonb,                              -- risposta originale del collector
+  competitor_query text REFERENCES competitors(id),   -- competitor della query che ha trovato l'item (candidato)
+  stato          text NOT NULL DEFAULT 'da_classificare'
+                 CHECK (stato IN ('da_classificare','classificato','scartato','errore')),
+  tentativi      integer NOT NULL DEFAULT 0,
+  motivo_scarto  text,                               -- motivo_non_pertinente del classificatore
+  errore         text
 );
-CREATE INDEX raw_items_url_norm_idx ON raw_items (url_norm);
+-- Un URL entra una sola volta anche se più query lo trovano (deduplica livello 1).
+CREATE UNIQUE INDEX raw_items_url_norm_idx ON raw_items (url_norm) WHERE url_norm IS NOT NULL;
+CREATE INDEX raw_items_stato_idx ON raw_items (stato) WHERE stato = 'da_classificare';
 
 CREATE TABLE page_snapshots (
   id             bigserial PRIMARY KEY,
@@ -67,6 +75,7 @@ CREATE TABLE page_snapshots (
   contenuto_md   text NOT NULL,
   hash           text NOT NULL,
   diff_md        text,                               -- differenza rispetto allo snapshot precedente
+  analisi        jsonb,                              -- output di prompts/riassunto-novita.md (cambiamenti prima/dopo)
   UNIQUE (source_id, hash)
 );
 
@@ -76,6 +85,7 @@ CREATE TABLE signals (
   id             bigserial PRIMARY KEY,
   raw_item_id    bigint REFERENCES raw_items(id),
   competitor_id  text REFERENCES competitors(id),    -- NULL per segnali di tema
+  soggetto       text,                                -- colonna Soggetto dello Storico (competitor, tema o azienda scoperta)
   settimana      text NOT NULL,                       -- 'YYYY-Www', compatibile con lo Storico del foglio
   sezione        text NOT NULL CHECK (sezione IN ('Competitor','Tema','Discovery')),
   tema           text,                                -- es. 'Recruiting & AI', 'AI Act e lavoro'
@@ -89,11 +99,16 @@ CREATE TABLE signals (
   titolo         text NOT NULL,
   riassunto      text,
   impatto_cving  text,
+  paese          text,                                -- ISO 3166 (es. 'IT') se il segnale riguarda un paese; usato da alerts.yaml
+  lingua_richiesta text,                              -- per gli annunci: lingua richiesta (es. 'italiano'); usato da alerts.yaml
   fonte          text,                                -- testata o canale (LinkedIn, Il Sole 24 Ore, ...)
-  source_type    text,
+  source_type    text CHECK (source_type IN ('pricing_page','changelog','help_center_ai','news_rss',
+                                             'linkedin_company','job_postings','reviews','instagram','discovery','eventi')),
   link           text,
   data_evento    date,
   chiave         text UNIQUE,                         -- come la colonna Chiave dello Storico (deduplica)
+  generato_da_llm boolean NOT NULL DEFAULT true,      -- riassunti generati automaticamente (docs/04, note legali)
+  esportato_at   timestamptz,                         -- quando è stato aggiunto allo Storico del foglio
   created_at     timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX signals_settimana_idx ON signals (settimana);
@@ -132,7 +147,10 @@ CREATE TABLE reviews (
   dimensione_azienda text,
   settore          text,
   url              text,
-  temi             text[],                            -- valorizzati dal prompt sentiment-voc
+  sentiment        text CHECK (sentiment IN ('positivo','neutro','negativo')),  -- prompt sentiment-voc, passo 1
+  temi_positivi    text[],
+  temi_negativi    text[],
+  funzione_mancante text,
   UNIQUE (piattaforma, url)
 );
 
@@ -177,7 +195,19 @@ CREATE TABLE signal_feedback (
   PRIMARY KEY (signal_id, utente)
 );
 
+CREATE TABLE weekly_reports (
+  settimana     text PRIMARY KEY,                     -- 'YYYY-Www'
+  contenuto_md  text NOT NULL,
+  stato         text NOT NULL CHECK (stato IN ('ok','da_revisionare')),
+  verifiche     jsonb,                                -- esito dei controlli automatici (prompts/05)
+  input         jsonb,                                -- dati passati al modello, per audit
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
 -- Viste per le metriche (docs/03) ----------------------------------------------
+
+-- Le viste calcolano la settimana singola; le finestre a 4 settimane di docs/03
+-- (es. variazione SoV sulla media 4 settimane) si calcolano a valle su queste righe.
 
 -- Share of Voice settimanale per competitor
 CREATE VIEW v_share_of_voice AS
@@ -191,7 +221,8 @@ GROUP BY settimana, competitor_id;
 -- AI Density settimanale per competitor
 CREATE VIEW v_ai_density AS
 SELECT settimana, competitor_id,
-       round(avg(CASE WHEN tema ILIKE '%AI%' OR area = 'AI features' THEN 1 ELSE 0 END), 3) AS ai_density
+       -- '\mAI\M' = "AI" come parola intera e maiuscola: non conta "Training", "Email", "Retail"
+       round(avg(CASE WHEN tema ~ '\mAI\M' OR area = 'AI features' THEN 1 ELSE 0 END), 3) AS ai_density
 FROM signals
 WHERE sezione = 'Competitor' AND pertinente
 GROUP BY settimana, competitor_id;

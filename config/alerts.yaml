@@ -5,7 +5,7 @@ canali:
   informativo: {destinazione: report_settimanale}
 
 owner:
-  pricing: sales_lead
+  pricing_change: sales_lead
   release: product_lead
   hiring: head_of_sales
   partnership: head_of_marketing
@@ -35,7 +35,8 @@ regole:
     livello: critico
 
   - nome: rilascio_ai
-    quando: {tipo: release, tema: ai}
+    quando: {tipo: release, area: "AI features"}
+    oppure: {tipo: release, tema_regex: '\bAI\b'}   # es. tema "Recruiting & AI"
     livello: importante
 
   - nome: partnership

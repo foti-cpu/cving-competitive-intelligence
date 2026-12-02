@@ -1,5 +1,9 @@
 # Anagrafica competitor monitorati.
-# Gli URL marcati "# verificare" vanno confermati prima di attivare il collector.
+# Gli URL marcati "# verificare" vanno confermati prima di attivare il collector:
+# `npm run db:setup` li registra come fonti disattivate (sources.attiva = false).
+# Mappatura chiave → sources.tipo: prezzi → pricing_page, changelog → changelog, help_ai → help_center_ai,
+# eventi → eventi, carriere → job_postings, linkedin → linkedin_company, instagram → instagram
+# (handle senza @, URL ricavato come https://www.instagram.com/<handle>/).
 competitors:
   - id: personio
     nome: Personio

@@ -20,9 +20,11 @@ Rispondi SOLO con un oggetto JSON valido:
       "area": string|null        // area della feature matrix
     }
   ],
+  "titolo": string,              // massimo 12 parole, es. "Factorial aggiunge il piano Pro AI"
   "riassunto": string,           // massimo 2 frasi in italiano
   "impatto_cving": string,       // massimo 2 frasi: cosa cambia per vendite o prodotto di CVing
-  "rilevanza": number            // 0–1
+  "rilevanza": number,           // 0–1
+  "confidenza": number           // 0–1: quanto sei sicuro che il cambio sia reale e non rumore della pagina
 }
 
 REGOLE
@@ -30,6 +32,11 @@ REGOLE
 - Se il diff è ambiguo (per esempio un prezzo rimosso senza sostituto), dillo nel riassunto invece di dedurre.
 - Non usare conoscenze esterne sul competitor: solo ciò che è nel diff.
 ```
+
+## Come viene salvato
+
+- L'output completo va in `page_snapshots.analisi` (jsonb), così il dettaglio prima/dopo dei prezzi resta interrogabile.
+- Se `cambio_rilevante` è true nasce anche un segnale in `signals`: `tipo` `pricing_change` e `release` restano tali, `documentazione` diventa `altro`; con `nessuno` non si crea alcun segnale.
 
 ## Messaggio utente (template)
 

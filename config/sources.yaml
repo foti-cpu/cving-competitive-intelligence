@@ -38,6 +38,12 @@ fonti:
         - 'HR tech Italia startup OR round OR acquisizione'
     lingue: [it, en]
     filtro_pertinenza_min: 0.5
+    # Il robots.txt di news.google.com (verificato il 2026-12-02) vieta /rss/search a tutti i bot:
+    # con rispetta_robots_txt: true le query Google News qui sopra vengono saltate e segnalate in /stato.
+    # Decisione aperta (vedi docs/08): aggiungere feed diretti di testate che li consentono, valutare
+    # un fornitore autorizzato (NewsAPI, GDELT) o, dopo verifica legale, impostare false solo per news_rss.
+    rispetta_robots_txt: true
+    feed_diretti: []            # URL di feed RSS di testate e siti HR (uno per riga)
 
   linkedin_company:
     strumento: metodo_attuale   # valutare apify solo dopo verifica legale
@@ -56,6 +62,11 @@ fonti:
   instagram:
     strumento: metodo_attuale
     cron: "0 5 * * 1"
+
+  eventi:
+    strumento: firecrawl
+    cron: "0 7 * * 1"          # lunedì: pagine eventi e webinar dei competitor
+    diff: true
 
   discovery:
     strumento: http_rss

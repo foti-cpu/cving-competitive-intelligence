@@ -2,7 +2,7 @@
 
 Progetto di un sistema che raccoglie, pulisce, classifica e segnala le mosse dei competitor HR Tech italiani ed europei. È pensato per **evolvere il flusso attuale** (Google News + LinkedIn → foglio Competitors 2026), non per sostituirlo da un giorno all'altro.
 
-**Competitor:** Personio, Factorial, TeamSystem HR, Inrecruiting (Zucchetti), Teamtailor, nCore HR, Altamira, più **discovery** di nuovi player. Da aggiungere subito: Jet HR.
+**Competitor:** Personio, Factorial, TeamSystem HR, Inrecruiting (Zucchetti), Teamtailor, nCore HR, Altamira, StepsConnect, Arca24 (monitorati) e Jet HR (candidato), più **discovery** di nuovi player. Elenco completo in `config/competitors.yaml`.
 
 ---
 
@@ -25,13 +25,13 @@ Progetto di un sistema che raccoglie, pulisce, classifica e segnala le mosse dei
 
 | Livello | Scelta consigliata | Alternativa | Perché |
 |---|---|---|---|
-| Orchestrazione | **n8n self-hosted** su server UE | Make | Workflow visuali, nodi HTTP/RSS/Postgres/Slack, costo prevedibile, dati in UE. Make va bene se il team lo usa già, ma diventa caro con molte esecuzioni. |
+| Orchestrazione | **n8n self-hosted** su server UE (fase 1 implementata invece con i cron di Vercel: vedi `docs/08-app-vercel.md`) | Make | Workflow visuali, nodi HTTP/RSS/Postgres/Slack, costo prevedibile, dati in UE. Make va bene se il team lo usa già, ma diventa caro con molte esecuzioni. |
 | Crawling pagine (prezzi, changelog, help center) | **Firecrawl** | Apify Website Content Crawler | Restituisce markdown pulito, ideale per il diff testuale e per l'LLM. |
 | Fonti con protezioni anti-bot o dataset pronti | **Apify** (actor) | Bright Data (dataset) | Da usare **solo dove i termini d'uso lo consentono** (vedi "Note legali"). |
 | News | **Google News RSS** (già in uso) | NewsAPI / GDELT | Gratuito e già funzionante. Va migliorato con query più precise e un filtro di pertinenza. |
 | Storage | **PostgreSQL + pgvector** (es. Supabase, regione UE) | Solo Google Sheets | Il foglio non regge storico, deduplica e join. Resta come **vista** per i reparti. |
 | LLM | Claude via API | Altro LLM via API | Classificazione, riassunto delle differenze, report settimanale. Prompt in `prompts/`. |
-| Notifiche | Slack (canale `#ci-alert`) + email digest | Teams | Gli alert critici vanno su Slack, il resto nel digest settimanale. |
+| Notifiche | Slack (canale `#ci-alert`) | Teams | Gli alert critici vanno su Slack subito, gli importanti nel digest Slack delle 17:00, il resto nel report del lunedì (`config/alerts.yaml`). |
 
 ## 2. Cosa raccogliere esattamente
 
@@ -62,6 +62,7 @@ Progetto di un sistema che raccoglie, pulisce, classifica e segnala le mosse dei
 | Help center / doc AI | Settimanale | Cambia meno spesso |
 | Instagram | Settimanale | Già così |
 | Recensioni | Mensile | Poche nuove recensioni al mese per i player italiani |
+| Eventi e webinar | Settimanale (lunedì) | Pochi eventi al mese per competitor |
 | Discovery | Settimanale | Sufficiente per nuovi entranti |
 | Report settimanale | Lunedì 06:30 | Come oggi |
 
@@ -106,7 +107,7 @@ Regole in `config/alerts.yaml`. Tre livelli:
 | Livello | Quando | Canale | Esempi |
 |---|---|---|---|
 | **Critico** (subito) | Cambio prezzi o piani; acquisizione; rilascio in un'area dove CVing è a ≤ 2 nella feature matrix; annuncio di lavoro per il mercato italiano | Slack `#ci-alert` con menzione dell'owner | "Factorial cerca Partner Account Manager per il mercato italiano" |
-| **Importante** (giornaliero) | Rilascio AI; partnership; Share of Voice di un competitor +50% sulla media; nuova normativa su temi monitorati | Slack digest delle 17:00 | "Personio lancia l'Analytics Agent" |
+| **Importante** (giornaliero) | Rilascio AI; partnership; Share of Voice di un competitor +50% sulla media; nuova normativa su temi monitorati; calo del rating medio delle recensioni (≥ 0,2) | Slack digest delle 17:00 | "Personio lancia l'Analytics Agent" |
 | **Informativo** (settimanale) | Tutto il resto con rilevanza ≥ 0,5 | Report del lunedì | Post di employer branding |
 
 Regole anti-rumore:
@@ -123,7 +124,7 @@ Tutti i prompt sono in `prompts/`:
 | `classifica-segnale.md` | Su ogni nuovo item | Testo, fonte, competitor candidato | JSON: pertinenza, tipo, area, tema, rilevanza, sentiment, riassunto |
 | `riassunto-novita.md` | Quando cambia una pagina prezzi o changelog | Snapshot precedente e attuale (diff) | JSON + 2 righe: cosa è cambiato, impatto per CVing |
 | `05-report-settimanale.md` | Lunedì 06:30 | Segnali della settimana in JSON + metriche | Report nel formato fisso a 5 sezioni |
-| `sentiment-voc.md` | Mensile | Recensioni del mese | Punti di forza, pain point, gap, opportunità |
+| `sentiment-voc.md` | Mensile | Recensioni del mese + titoli dei post LinkedIn | Punti di forza, pain point, gap, opportunità |
 
 Regole comuni: output in JSON validato da uno schema (in n8n con un nodo di validazione), temperatura bassa, nessuna informazione che non sia nell'input, link sempre riportato.
 

@@ -22,7 +22,7 @@ Quota dei segnali di un competitor sul totale dei segnali competitor.
 
 - **Formula:** segnali_competitor_X / segnali_totali_competitor, finestra 4 settimane
 - **Frequenza:** Settimanale
-- **Automazione:** Query su tabella signals (sezione=competitor) raggruppata per competitor; già calcolata nella dashboard
+- **Automazione:** Query su tabella signals (sezione='Competitor') raggruppata per competitor; già calcolata nella dashboard
 - **Soglia di allarme:** Variazione > +50% rispetto alla media 4 settimane, o nuovo competitor > 10% di quota
 
 ### Feature Velocity (`feature_velocity`)
@@ -58,7 +58,7 @@ Modifiche a listini, piani o pacchetti.
 
 - **Formula:** n. differenze rilevate sulla pagina prezzi (nuovo piano, prezzo, feature spostata tra piani)
 - **Frequenza:** Giornaliera
-- **Automazione:** Firecrawl + diff testuale su pricing_snapshots; LLM riassume la differenza
+- **Automazione:** Firecrawl + diff testuale su page_snapshots; LLM riassume la differenza
 - **Soglia di allarme:** Qualsiasi variazione di prezzo o di piano: alert immediato
 
 ### Hiring Signal Index (`hiring_signal`)
@@ -240,7 +240,7 @@ Affidabilità dei collector.
 
 Quota delle azioni consigliate che qualcuno prende in carico.
 
-- **Formula:** azioni con stato in (fatta, in corso) / azioni proposte, per reparto
+- **Formula:** azioni con stato in (fatta, in_corso) / azioni proposte, per reparto
 - **Frequenza:** Mensile
 - **Automazione:** Tabella actions con owner e stato; reminder automatico
 - **Soglia di allarme:** < 40%
